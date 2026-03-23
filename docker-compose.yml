@@ -1,0 +1,118 @@
+version: '3.8'
+
+x-service-env: &service-env
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_USER: ${POSTGRES_USER:-ratemusic}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:-ratemusic}
+  DB_NAME: ${POSTGRES_DB:-ratemusic}
+  JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+  REDIS_ADDR: redis:6379
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ratemusic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ratemusic}
+      POSTGRES_DB: ${POSTGRES_DB:-ratemusic}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql
+      - ./migrations/002_edit_queue.sql:/docker-entrypoint-initdb.d/002_edit_queue.sql
+      - ./migrations/003_features2.sql:/docker-entrypoint-initdb.d/003_features2.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ratemusic"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  auth-svc:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE: auth-svc
+    environment:
+      <<: *service-env
+      PORT: "8081"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  catalog-svc:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE: catalog-svc
+    environment:
+      <<: *service-env
+      PORT: "8082"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  ratings-svc:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE: ratings-svc
+    environment:
+      <<: *service-env
+      PORT: "8083"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  moderation-svc:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE: moderation-svc
+    environment:
+      <<: *service-env
+      PORT: "8084"
+    depends_on:
+      db: { condition: service_healthy }
+
+  gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      - auth-svc
+      - catalog-svc
+      - ratings-svc
+      - moderation-svc
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - gateway
+
+volumes:
+  pgdata:
+  redisdata:

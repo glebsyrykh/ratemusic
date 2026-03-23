@@ -1,0 +1,28 @@
+# Environment
+.env
+
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Build artifacts
+frontend/build/
+*.tar.gz
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Go
+vendor/
+
+# Docker volumes
+pgdata/
+redisdata/
